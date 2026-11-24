@@ -190,17 +190,23 @@ static int kxcspacefs_open(struct inode* inode, struct file* filp)
 
     KMCSpaceFS* KMCSFS = KXCSPACEFS_SB(inode->i_sb);
     unsigned int nofs_flags = memalloc_nofs_save();
-    down_write(KMCSFS->op_lock);
+    down_read(KMCSFS->op_lock);
     if ((wronly || rdwr) && trunc && inode->i_size)
     {
+        up_read(KMCSFS->op_lock);
+        down_write(KMCSFS->op_lock);
         UNICODE_STRING* fn = inode->i_private;
         unsigned long long dindex = FindDictEntry(KMCSFS->dict, KMCSFS->table, KMCSFS->tableend, KMCSFS->DictSize, fn->Buffer, fn->Length);
         dealloc(KMCSFS, get_filename_index(*fn, KMCSFS), inode->i_size, 0, dindex);
         /* Update inode metadata */
         inode->i_size = 0;
         inode->i_blocks = 0;
+        up_write(KMCSFS->op_lock);
     }
-    up_write(KMCSFS->op_lock);
+    else
+    {
+        up_read(KMCSFS->op_lock);
+    }
     memalloc_nofs_restore(nofs_flags);
     return 0;
 }
